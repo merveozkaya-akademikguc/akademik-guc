@@ -743,7 +743,9 @@ function hzStart(){const cv=document.getElementById('hzc');if(!cv)return;const s
  const hold=(id,k)=>{const b=document.getElementById(id);if(!b)return;const on=e=>{e.preventDefault();G.keys[k]=1;if(k=='j')G.p.jb=8},off=e=>{e.preventDefault();G.keys[k]=0};b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off);b.addEventListener('contextmenu',e=>e.preventDefault())};
  hold('hzL','tl');hold('hzR','tr');hold('hzJ','j');
  G.raf=requestAnimationFrame(hzLoop);hzHud()}
-function hzStop(){if(!G)return;cancelAnimationFrame(G.raf);window.removeEventListener('keydown',G.kd);window.removeEventListener('keyup',G.ku);window.removeEventListener('resize',G.onRs);G=null}
+function ekYarim(){try{if(!G||G.mode!='eng'||G.fin||!G.s||G.s.demo)return;const y=(G.s.engOyunY||{})[dk()];if(y&&y.ok&&y.ok.length&&!y.nt&&!((G.s.engOyun||{})[dk()])){y.nt=1;notify(G.s.name+' Kelime Kalesi oyununu yarıda bıraktı: '+y.ok.length+'/'+y.q+' kapı ('+(y.un||'')+')','İngilizce oyun');save()}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden')ekYarim()});
+function hzStop(){if(!G)return;ekYarim();cancelAnimationFrame(G.raf);window.removeEventListener('keydown',G.kd);window.removeEventListener('keyup',G.ku);window.removeEventListener('resize',G.onRs);G=null}
 const hzHit=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
 function hzLoop(t){if(!G)return;if(!document.body.contains(G.cv)){hzStop();return}
  const dt=Math.min(2,G.last?(t-G.last)/16.67:1);G.last=t;
