@@ -398,27 +398,23 @@ function cloudAccept(r,d){if(!CLOUD||!CP)return;fire(SB.from('acceptances').inse
 async function loadEvents(){const r=await SB.from('events').select('kind,msg,payload,at').order('at',{ascending:false}).limit(150);if(r.error)return;S.notifs=r.data.filter(x=>x.kind=='notif').map(x=>({m:x.msg,t:(x.payload||{}).t||'Bildirim'}));S.log=r.data.filter(x=>x.kind=='log').map(x=>x.payload).slice(0,60)}
 async function cloudLoad(){
  _h={};
- const st=await SB.from('students').select('id,data');if(st.error)throw st.error;
+ const K=CP.role=='koc',E={data:[]},[st,ev,ac,se,nt,cs,pf]=await Promise.all([SB.from('students').select('id,data'),SB.from('evaluations').select('*'),SB.from('acceptances').select('*'),SB.from('settings').select('*'),K?SB.from('coach_notes').select('*'):E,K?SB.from('coach_state').select('*'):E,K?SB.from('profiles').select('student_id,role,username'):E]);if(st.error)throw st.error;
  S.students=(st.data||[]).map(x=>Object.assign({},x.data,{id:x.id}));
- const ev=await SB.from('evaluations').select('*'),ac=await SB.from('acceptances').select('*'),se=await SB.from('settings').select('*');
  const M=n=>S.students.find(s=>s.id==n);
  (ev.data||[]).forEach(x=>{const s=M(x.student_id);if(s){s.deg=x.deg;_h['d'+s.id]=x.deg||''}});
  (ac.data||[]).forEach(x=>{const s=M(x.student_id);if(s){if(x.role=='veli')s.vkabul=x.at;else s.okabul=x.at}});
  (se.data||[]).forEach(x=>{if(x.key=='kr'&&x.value)S.kr=x.value;if(x.key=='pkgInfo'&&x.value)S.pkgInfo=x.value.v;if(x.key=='cur'&&x.value&&x.value.v)S.cur=x.value.v;_h['k'+x.key]=JSON.stringify(x.value)});
  curMerge();S.students.forEach(s=>{_h['s'+s.id]=JSON.stringify(splitS(s))});
  if(CP.role=='koc'){
-  const nt=await SB.from('coach_notes').select('*'),cs=await SB.from('coach_state').select('*'),pf=await SB.from('profiles').select('student_id,role,username');
-  (nt.data||[]).forEach(x=>{const s=M(x.student_id);if(s){s.note=x.note;_h['n'+s.id]=x.note||''}});
+    (nt.data||[]).forEach(x=>{const s=M(x.student_id);if(s){s.note=x.note;_h['n'+s.id]=x.note||''}});
   (cs.data||[]).forEach(x=>{if(x.key=='rand'&&x.value){S.rand=x.value.v||[];_h['krand']=JSON.stringify(x.value)}if(x.key=='ong'&&x.value){S.ong=x.value.v||[];_h['kong']=JSON.stringify(x.value)}});
   S.acc=(pf.data||[]).filter(x=>x.role!='koc');S.cpName=((pf.data||[]).find(x=>x.role=='koc')||{}).username||'';
-  await loadEvents();
+
  }else if(CP.role=='ogr'){
   const dy=await SB.from('diary').select('*').maybeSingle();
   if(S.students[0]){S.students[0].diary=(dy.data&&dy.data.data)||[];_h['y'+S.students[0].id]=JSON.stringify(S.students[0].diary)}
  }
- if(CP.role=='koc'||CP.role=='veli')await loadMsgs();
- await fLoad();
- await eLoad();
+ await Promise.all([K?loadEvents():0,(K||CP.role=='veli')?loadMsgs():0,fLoad(),eLoad()]);
  init();
  if(CP.role=='koc'||CP.role=='veli'){mStart();syncPush()}
 }
@@ -438,7 +434,7 @@ let _hidAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidde
  if(CP&&CP.role=='koc'&&_hidAt&&Date.now()-_hidAt>KOC_IDLE_MIN*6e4)sessEnd('Güvenliğiniz için lütfen yeniden giriş yapın.')});
 async function enterCloud(want){
  try{
-  const u=(await SB.auth.getUser()).data.user;if(!u)return;
+  const _ss=(await SB.auth.getSession()).data.session,u=_ss&&_ss.user;if(!u)return;
   const pr=await SB.from('profiles').select('*').eq('user_id',u.id).maybeSingle();
   if(!want&&pr.data&&sessExpired(pr.data.role,u.id)){await sessEnd(pr.data.role=='koc'?'':'Güvenliğiniz için lütfen yeniden giriş yapın.');return}
   if(want&&pr.data&&pr.data.role==want)sessMark(u.id);
@@ -454,10 +450,12 @@ async function enterCloud(want){
   render();navReplace();
  }catch(e){console.error(e);S.lerr='Bağlantı hatası. Lütfen tekrar deneyin.';render()}
 }
-async function cloudLogin(r,u,p){
- S.lerr='';const a=await SB.auth.signInWithPassword({email:mailOf(u),password:p});
+let _lgBusy=0;
+async function cloudLogin(r,u,p){if(_lgBusy)return;_lgBusy=1;
+ const b=document.querySelector("button[onclick='doLogin()']");if(b){b.disabled=true;b.textContent='Giriş yapılıyor…'}
+ try{S.lerr='';const a=await SB.auth.signInWithPassword({email:mailOf(u),password:p});
  if(a.error){S.lerr='Kullanıcı adı veya şifre hatalı.';render();return}
- await enterCloud(r);
+ await enterCloud(r);}finally{_lgBusy=0;const c=document.querySelector("button[onclick='doLogin()']");if(c){c.disabled=false;c.textContent='Giriş Yap →'}}
 }
 async function cloudOut(){
  try{if(CP&&CP.role!='koc'&&S.stu)lg('Çıkış',S.stu)}catch(e){}
@@ -873,9 +871,11 @@ async function eUpload(file,folder){if(!file)return null;if(file.size>25*1024*10
  if(!CLOUD){S.efile=S.efile||{};S.efile[path]=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(file)});return path}
  const r=await SB.storage.from('eng').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});if(r.error){alert('Dosya yüklenemedi: '+r.error.message);return null}return path}
 async function eLoad(){S.ei=S.ei||[];S.eo=S.eo||[];S.et=S.et||[];if(!CLOUD||!CP)return;S.ei=[];S.eo=[];S.et=[];
- try{if(CP.role=='koc'||CP.role=='ogr'){const r=await SB.from('eng_icerik').select('*').limit(5000);(r.data||[]).forEach(x=>S.ei.push({id:String(x.id),grup:x.grup,unite:x.unite,tur:x.tur,baslik:x.baslik,veri:x.veri||{},dosya:x.dosya,at:x.created_at}))}}catch(e){}
- try{const r=await SB.from('eng_odev').select('*').order('created_at',{ascending:false}).limit(3000);(r.data||[]).forEach(x=>S.eo.push({id:String(x.id),sid:x.student_id,grup:x.grup,baslik:x.baslik,aciklama:x.aciklama,dosya:x.dosya,son:x.son_tarih,at:x.created_at}))}catch(e){}
- try{if(CP.role=='koc'||CP.role=='veli'){const r=await SB.from('eng_talep').select('*').order('created_at',{ascending:false}).limit(3000);(r.data||[]).forEach(x=>S.et.push({id:String(x.id),sid:x.student_id,tur:x.tur,veri:x.veri||{},durum:x.durum,yanit:x.yanit,at:x.created_at,yat:x.yanit_at}))}}catch(e){}}
+ await Promise.all([
+  (async()=>{try{if(CP.role=='koc'||CP.role=='ogr'){const r=await SB.from('eng_icerik').select('*').limit(5000);(r.data||[]).forEach(x=>S.ei.push({id:String(x.id),grup:x.grup,unite:x.unite,tur:x.tur,baslik:x.baslik,veri:x.veri||{},dosya:x.dosya,at:x.created_at}))}}catch(e){}})(),
+  (async()=>{try{const r=await SB.from('eng_odev').select('*').order('created_at',{ascending:false}).limit(3000);(r.data||[]).forEach(x=>S.eo.push({id:String(x.id),sid:x.student_id,grup:x.grup,baslik:x.baslik,aciklama:x.aciklama,dosya:x.dosya,son:x.son_tarih,at:x.created_at}))}catch(e){}})(),
+  (async()=>{try{if(CP.role=='koc'||CP.role=='veli'){const r=await SB.from('eng_talep').select('*').order('created_at',{ascending:false}).limit(3000);(r.data||[]).forEach(x=>S.et.push({id:String(x.id),sid:x.student_id,tur:x.tur,veri:x.veri||{},durum:x.durum,yanit:x.yanit,at:x.created_at,yat:x.yanit_at}))}}catch(e){}})()
+ ])}
 // --- ders takvimi ve ödeme
 function engPlan(s){if(!s.engPlan)s.engPlan={siklik:1,odeme:'aylik',ucret:0,gunler:[],bas:dk()};return s.engPlan}
 function engLessons(s,from,to){const p=engPlan(s),L=[],t=dk(),D=s.engDers||{};if(p.bitis&&to>p.bitis)to=p.bitis;const gap=k=>(p.bosluk||[]).some(b=>k>=b.b&&k<=b.e);if(p.gunler&&p.gunler.length&&p.bas){const a=new Date(from<p.bas?p.bas:from),b=new Date(to);for(let d=new Date(a);d<=b;d.setDate(d.getDate()+1)){const k=dk(d),wd=(d.getDay()+6)%7;if(gap(k))continue;p.gunler.forEach(g=>{if(+g.g===wd)L.push({d:k,s:g.s||'',ek:0})})}}
@@ -1390,11 +1390,13 @@ async function ktEdit(sid,id){const n=(S.kt[sid]||[]).find(x=>x.id==id);if(!n)re
  if(CLOUD&&CP){const r=await SB.from('koc_takip').update({metin:v.trim().slice(0,8000)}).eq('id',id);if(r.error){alert('Güncellenemedi: '+r.error.message);return}}n.metin=v.trim();if(!CLOUD)save();render()}
 async function ktDel(sid,id){if(!confirm('Bu not kalıcı olarak silinsin mi?'))return;if(CLOUD&&CP){const r=await SB.from('koc_takip').delete().eq('id',id);if(r.error){alert('Silinemedi: '+r.error.message);return}}S.kt[sid]=(S.kt[sid]||[]).filter(x=>x.id!=id);if(!CLOUD)save();render()}
 async function fLoad(){S.vf={};S.kt={};S.vp={};S.kf={};S.kn={};if(!CLOUD||!CP)return;
- if(CP.role=='koc'||CP.role=='veli'){try{const r=await SB.from('kayit_forms').select('student_id,data,durum,gonderildi,onay_at,duzelt');(r.data||[]).forEach(x=>{S.kf[x.student_id]={d:x.data||{},durum:x.durum,gon:x.gonderildi,onay:x.onay_at,duzelt:x.duzelt||0}})}catch(e){}}
- if(CP.role=='koc'){try{const r=await SB.from('kayit_notlar').select('student_id,metin');(r.data||[]).forEach(x=>{S.kn[x.student_id]=x.metin||''})}catch(e){}}
- if(CP.role=='koc'||CP.role=='veli'){try{const r=await SB.from('veli_paylasim').select('id,student_id,ay,metin,created_at').order('ay',{ascending:false});(r.data||[]).forEach(x=>{(S.vp[x.student_id]=S.vp[x.student_id]||[]).push({id:String(x.id),ay:x.ay,metin:x.metin,at:x.created_at})})}catch(e){}}
- if(CP.role=='koc'||CP.role=='veli'){const r=await SB.from('veli_forms').select('student_id,data,submitted_at,updated_at');(r.data||[]).forEach(x=>{S.vf[x.student_id]={d:x.data||{},sub:x.submitted_at,upd:x.updated_at}})}
- if(CP.role=='koc'){const r=await SB.from('koc_takip').select('id,student_id,tur,tarih,metin,created_at').order('tarih',{ascending:false}).order('created_at',{ascending:false});(r.data||[]).forEach(x=>{(S.kt[x.student_id]=S.kt[x.student_id]||[]).push({id:String(x.id),tur:x.tur,tarih:x.tarih,metin:x.metin,at:x.created_at})})}}
+ await Promise.all([
+  (async()=>{if(CP.role=='koc'||CP.role=='veli'){try{const r=await SB.from('kayit_forms').select('student_id,data,durum,gonderildi,onay_at,duzelt');(r.data||[]).forEach(x=>{S.kf[x.student_id]={d:x.data||{},durum:x.durum,gon:x.gonderildi,onay:x.onay_at,duzelt:x.duzelt||0}})}catch(e){}}})(),
+  (async()=>{if(CP.role=='koc'){try{const r=await SB.from('kayit_notlar').select('student_id,metin');(r.data||[]).forEach(x=>{S.kn[x.student_id]=x.metin||''})}catch(e){}}})(),
+  (async()=>{if(CP.role=='koc'||CP.role=='veli'){try{const r=await SB.from('veli_paylasim').select('id,student_id,ay,metin,created_at').order('ay',{ascending:false});(r.data||[]).forEach(x=>{(S.vp[x.student_id]=S.vp[x.student_id]||[]).push({id:String(x.id),ay:x.ay,metin:x.metin,at:x.created_at})})}catch(e){}}})(),
+  (async()=>{if(CP.role=='koc'||CP.role=='veli'){const r=await SB.from('veli_forms').select('student_id,data,submitted_at,updated_at');(r.data||[]).forEach(x=>{S.vf[x.student_id]={d:x.data||{},sub:x.submitted_at,upd:x.updated_at}})}})(),
+  (async()=>{if(CP.role=='koc'){const r=await SB.from('koc_takip').select('id,student_id,tur,tarih,metin,created_at').order('tarih',{ascending:false}).order('created_at',{ascending:false});(r.data||[]).forEach(x=>{(S.kt[x.student_id]=S.kt[x.student_id]||[]).push({id:String(x.id),tur:x.tur,tarih:x.tarih,metin:x.metin,at:x.created_at})})}})()
+ ])}
 // ---- Okul ders programı (öğrenci ve koç düzenler, her kayıt tarih-saatle geçmişe yazılır) ----
 const OK_PUSH=true;
 const OKG=['Pazartesi','Salı','Çarşamba','Perşembe','Cuma'],OKD=['Türkçe','Matematik','Fen Bilimleri','Sosyal Bilgiler','T.C. İnkılap Tarihi','İngilizce','Din Kültürü','Beden Eğitimi','Müzik','Görsel Sanatlar','Bilişim Teknolojileri','Teknoloji ve Tasarım','Seçmeli','Türk Dili ve Edebiyatı','Fizik','Kimya','Biyoloji','Tarih','Coğrafya','Felsefe','Rehberlik','Boş'];
