@@ -454,7 +454,12 @@ let _lgBusy=0;
 async function cloudLogin(r,u,p){if(_lgBusy)return;_lgBusy=1;
  const b=document.querySelector("button[onclick='doLogin()']");if(b){b.disabled=true;b.textContent='Giriş yapılıyor…'}
  try{S.lerr='';const a=await SB.auth.signInWithPassword({email:mailOf(u),password:p});
- if(a.error){S.lerr='Kullanıcı adı veya şifre hatalı.';render();return}
+ if(a.error){const e=a.error,st=e.status||0,c=String(e.code||''),m=String(e.message||'');console.error(e);
+  S.lerr=(c=='invalid_credentials'||/invalid login/i.test(m))?'Kullanıcı adı veya şifre hatalı. Kullanıcı adını ve şifreyi elle yazarak tekrar deneyin.':
+   (st==429||/rate limit|too many/i.test(m))?'Çok fazla deneme yapıldı. Lütfen 10 dakika bekleyip tekrar deneyin.':
+   (!st||/fetch|network|failed/i.test(m))?'Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.':
+   (/not confirmed/i.test(m))?'Bu hesap henüz onaylanmamış. Lütfen koçunuzla iletişime geçin.':
+   'Giriş yapılamadı ('+(st||'?')+'): '+m;render();return}
  await enterCloud(r);}finally{_lgBusy=0;const c=document.querySelector("button[onclick='doLogin()']");if(c){c.disabled=false;c.textContent='Giriş Yap →'}}
 }
 async function cloudOut(){
