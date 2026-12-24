@@ -1777,7 +1777,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='
 function kxOpen(k,u){const s=cur();if(!s||KXo)return;const g=engGrp(s),W=ekPool(s,g,u);if(W.length<(k=='castle'?3:4))return;hzStop();const kk=g+'-'+u,d=document.createElement('div');d.id='kxo';d.innerHTML=`<div id='kxin'><b>Oyun hazırlanıyor</b><i><u></u></i><span>İlk açılışta oyun telefonuna iniyor, biraz sürebilir. Bu ekranı kapatma.</span><button onclick='kxClose()'>Vazgeç</button></div>`;document.body.appendChild(d);document.body.style.overflow='hidden';
  KXo={d,k,s,kk,u,h:S.hzY||{},un:engUnits(g)[u]||'',all:W.length,W:W.map(w=>[w[0],w[1]]),ab:new AbortController(),t:0};kxGetir(KXo)}
 // Oyun dosyası (yaklaşık 7 MB) önce yüzde göstererek iner; yavaş internette süre dolduğu için kesilmez, yalnız akış durursa yeniden denenir
-const KXV='74',KXB=9736305;//9736297;
+const KXV='75',KXB=9736294;//9736297;
 async function kxGetir(o){const u='oyunlar.html?panel=1&v='+KXV,dur=()=>KXo!==o;let var_=0;
  try{const n='akademik-guc-v'+KXV;if(window.caches&&navigator.serviceWorker&&navigator.serviceWorker.controller&&await caches.has(n))var_=!!(await (await caches.open(n)).match(new URL('oyunlar.html',location.href).href))}catch(e){}
  for(let i=0;!var_&&i<4&&!dur();i++){let w=0;const c=new AbortController(),kur=()=>{clearTimeout(w);w=setTimeout(()=>c.abort(),45000)},kes=()=>c.abort();o.ab.signal.addEventListener('abort',kes);
